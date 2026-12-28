@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 最小骨架：完整專案請在 fbus 資料夾執行 flutter create . 補齊平台檔案，
+     補齊後確認 NSLocationWhenInUseUsageDescription 這一項有保留。 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>台中公車查詢</string>
+	<key>CFBundleName</key>
+	<string>fbus</string>
+	<!-- 定位說明：iOS 問定位權限時顯示給使用者看的文字 -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>用你的位置查詢附近公車站牌與即時到站時間</string>
+</dict>
+</plist>

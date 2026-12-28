@@ -1,0 +1,26 @@
+name: fbus
+description: 台中公車查詢 Flutter 版（與網頁版 tbus 比較用）
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # 網路請求：呼叫 Cloudflare 代理 bus.mtc98.dpdns.org
+  http: ^1.2.0
+  # 定位：取得目前位置查附近站牌
+  geolocator: ^13.0.0
+  # 地圖：先用 OpenStreetMap，免金鑰可直接跑
+  flutter_map: ^8.0.0
+  latlong2: ^0.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
