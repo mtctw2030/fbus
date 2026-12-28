@@ -31,5 +31,9 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2"/>
+        <!-- Google Maps API Key：由 android/local.properties 的 MAPS_API_KEY 注入 -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}"/>
     </application>
 </manifest>
