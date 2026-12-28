@@ -23,6 +23,41 @@ void main() => runApp(const FbusApp());
 class FbusApp extends StatelessWidget {
   const FbusApp({super.key});
 
+  // 起訖規劃：輸入目的地站名，代理算直達方案（搭哪條、哪站上、哪站下）
+  Future<void> _findPlan() async {
+    final dest = _destController.text.trim();
+    if (dest.isEmpty) return;
+    setState(() {
+      _planLoading = true;
+      _planMessage = null;
+      _plans = [];
+    });
+    try {
+      // 用目前定位；定位失敗時 _myPos 本來就是備援座標
+      final uri = Uri.parse(
+          '$apiBase/api/plan?lat=${_myPos.latitude}&lon=${_myPos.longitude}&dest=${Uri.encodeComponent(dest)}');
+      final res = await http.get(uri).timeout(const Duration(seconds: 30));
+      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      if (data['error'] != null) throw Exception(data['error']);
+      final plans = (data['plans'] as List? ?? [])
+          .map((e) => TripPlan.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+      setState(() {
+        _plans = plans;
+        // 無直達或找不到站牌時顯示代理給的說明
+        _planMessage = plans.isEmpty
+            ? (data['message'] as String? ?? '附近沒有直達車')
+            : null;
+        _planLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _planLoading = false;
+        _planMessage = '規劃失敗：$e';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -95,6 +130,36 @@ class BusStop {
   });
 }
 
+// 一個起訖規劃方案（代理 /api/plan 回傳）
+class TripPlan {
+  final String route;
+  final String directionLabel; // 去程／返程
+  final String etaLabel; // 到站標籤（即將進站／約 N 分鐘…）
+  final String boardName; // 上車站
+  final int walkMinutes; // 走到上車站分鐘
+  final String alightName; // 下車站
+  final int rideStops; // 共坐站數
+  const TripPlan({
+    required this.route,
+    required this.directionLabel,
+    required this.etaLabel,
+    required this.boardName,
+    required this.walkMinutes,
+    required this.alightName,
+    required this.rideStops,
+  });
+
+  factory TripPlan.fromJson(Map<String, dynamic> j) => TripPlan(
+        route: j['route'] as String? ?? '',
+        directionLabel: j['directionLabel'] as String? ?? '',
+        etaLabel: j['etaLabel'] as String? ?? '暫無資料',
+        boardName: j['boardName'] as String? ?? '',
+        walkMinutes: (j['walkMinutes'] as num?)?.round() ?? 1,
+        alightName: j['alightName'] as String? ?? '',
+        rideStops: (j['rideStops'] as num?)?.round() ?? 0,
+      );
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -105,6 +170,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final MapController _mapController = MapController();
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _destController = TextEditingController();
   Timer? _searchTimer;
 
   LatLng _myPos = fallbackPos;
@@ -120,6 +186,10 @@ class _HomePageState extends State<HomePage> {
   String? _routeStopsTitle;
   List<String> _routeStops = [];
   String? _routeStopsCurrent;
+  // 起訖規劃：方案清單與提示訊息（無直達／忙碌）
+  List<TripPlan> _plans = [];
+  String? _planMessage;
+  bool _planLoading = false;
 
   @override
   void initState() {
@@ -131,6 +201,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _searchTimer?.cancel();
     _searchController.dispose();
+    _destController.dispose();
     super.dispose();
   }
 
@@ -430,6 +501,70 @@ class _HomePageState extends State<HomePage> {
               },
             ),
           ),
+          // 起訖規劃列：要去哪裡＋找公車
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _destController,
+                    decoration: const InputDecoration(
+                      hintText: '要去哪裡？例如 中友百貨',
+                      prefixIcon: Icon(Icons.flag),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _findPlan(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _planLoading ? null : _findPlan,
+                  child: const Text('找公車'),
+                ),
+              ],
+            ),
+          ),
+          if (_planLoading) const LinearProgressIndicator(),
+          // 方案卡片：列在地圖上方
+          if (_planMessage != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(_planMessage!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+            ),
+          if (_plans.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: _plans.length,
+                itemBuilder: (context, i) {
+                  final p = _plans[i];
+                  final soon = p.etaLabel == '即將進站';
+                  return Card(
+                    margin:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: ListTile(
+                      leading: const Icon(Icons.directions_bus),
+                      title: Text(
+                          '${p.route} 路（${p.directionLabel}）・${p.etaLabel}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: soon ? const Color(0xFFD93A2B) : null,
+                          )),
+                      subtitle: Text(
+                          '在「${p.boardName}」上車（步行約 ${p.walkMinutes} 分鐘）→「${p.alightName}」下車，共坐 ${p.rideStops} 站'),
+                    ),
+                  );
+                },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Align(
